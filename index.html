@@ -239,6 +239,7 @@
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
     trail = L.polyline([], { color: '#C2410C', weight: 4, opacity: .5 }).addTo(map);
     map.on('dragstart', () => { follow = false; $('followBtn').textContent = t('follow'); });
+    map.on('zoomstart', () => { if (anim) cancelAnimationFrame(anim.raf); });
     render();
   }
 
@@ -250,18 +251,48 @@
 
   function addTrail(d) { if (d && d.on && d.lat) trail.addLatLng([d.lat, d.lng]); }
 
+  // Smooth movement: glide the marker from where it is to the new point instead of jumping.
+  let anim = null, lastArrival = 0;
+  function glide(to, dur) {
+    if (anim) cancelAnimationFrame(anim.raf);
+    const from = marker.getLatLng();
+    const start = performance.now();
+    const step = now => {
+      const k = Math.min(1, (now - start) / dur);
+      const ll = L.latLng(from.lat + (to[0] - from.lat) * k, from.lng + (to[1] - from.lng) * k);
+      marker.setLatLng(ll); circle.setLatLng(ll);
+      if (follow) map.panTo(ll, { animate: false });
+      if (k < 1) anim.raf = requestAnimationFrame(step); else anim = null;
+    };
+    anim = { raf: requestAnimationFrame(step) };
+  }
+
+  function markerIcon(d) {
+    const stopped = !d.on, showArrow = d.brg >= 0 && d.spd > 1;
+    const html = '<div class="marker' + (stopped ? ' stopped' : '') + '"><div class="arrow" style="transform: rotate(' + (d.brg >= 0 ? d.brg : 0) + 'deg);' + (showArrow ? '' : 'display:none') + '"></div><div class="dot"></div></div>';
+    return L.divIcon({ className: '', html, iconSize: [40, 40], iconAnchor: [20, 20] });
+  }
+
   function onData(d, first) {
     last = d;
     if (!d.on) { trail.setLatLngs([]); }
     if (d.lat || d.lng) {
       const ll = [d.lat, d.lng];
-      const stopped = !d.on;
-      const html = '<div class="marker' + (stopped ? ' stopped' : '') + '"><div class="arrow" style="transform: rotate(' + (d.brg >= 0 ? d.brg : 0) + 'deg);' + (d.brg >= 0 && d.spd > 1 ? '' : 'display:none') + '"></div><div class="dot"></div></div>';
-      const icon = L.divIcon({ className: '', html, iconSize: [40, 40], iconAnchor: [20, 20] });
-      if (!marker) { marker = L.marker(ll, { icon }).addTo(map); circle = L.circle(ll, { radius: d.acc || 0, color: '#C2410C', weight: 1, fillOpacity: .08 }).addTo(map); }
-      else { marker.setLatLng(ll).setIcon(icon); circle.setLatLng(ll).setRadius(d.acc || 0); }
+      const now = performance.now();
+      if (!marker) {
+        marker = L.marker(ll, { icon: markerIcon(d) }).addTo(map);
+        circle = L.circle(ll, { radius: d.acc || 0, color: '#C2410C', weight: 1, fillOpacity: .08 }).addTo(map);
+      } else {
+        marker.setIcon(markerIcon(d)); circle.setRadius(d.acc || 0);
+      }
+      if (first) { marker.setLatLng(ll); circle.setLatLng(ll); map.setView(ll, 17); }
+      else {
+        // Glide over roughly the time between updates (about 1 s in real-time mode), capped so it never lags far behind.
+        const gap = lastArrival ? now - lastArrival : 1000;
+        glide(ll, Math.max(250, Math.min(gap, 2500)));
+      }
+      lastArrival = now;
       if (d.on) addTrail(d);
-      if (first) map.setView(ll, 16); else if (follow) map.panTo(ll);
       $('gmaps').href = 'https://www.google.com/maps/dir/?api=1&destination=' + d.lat + ',' + d.lng;
     }
     render();
