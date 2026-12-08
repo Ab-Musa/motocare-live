@@ -104,7 +104,7 @@
 
 <script>
 (() => {
-  const ITER = 150000, RELAY = 'https://ntfy.sh/';
+  const ITER = 150000;
   const T = {
     en: { title: 'See the bike live', enter: 'Type the 6-digit secret code you received with this link.', remember: 'Remember on this device', view: 'View location',
           privacy: 'The location is encrypted. Only people with the code can see it.', follow: 'Follow', following: 'Following', lock: 'Change code',
@@ -138,7 +138,8 @@
     render();
   }
 
-  const shareId = decodeURIComponent(location.hash.replace(/^#/, '')).trim();
+  const hashParts = decodeURIComponent(location.hash.replace(/^#/, '')).trim().split('@');
+  const shareId = hashParts[0] || '', dbHost = hashParts[1] || '';
   const $ = id => document.getElementById(id);
   const enc = new TextEncoder();
 
@@ -184,56 +185,56 @@
   async function start(code, auto) {
     $('err').textContent = '';
     $('go').disabled = true;
-    try {
-      key = await keyFor(shareId, code);
-    } catch (e) { $('err').textContent = 'This browser is not supported.'; return; }
+    try { key = await keyFor(shareId, code); }
+    catch (e) { $('err').textContent = 'This browser is not supported.'; return; }
     const topic = await topicFor(shareId);
-    // Check the code against the latest cached message, if there is one.
-    let latest = null;
-    try {
-      const r = await fetch(RELAY + topic + '/json?poll=1&since=12h');
-      const lines = (await r.text()).trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(m => m.event === 'message');
-      latest = lines.length ? lines[lines.length - 1] : null;
-      if (latest) {
-        try {
-          const d = await decrypt(key, latest.message); verified = true; showMap();
-          // Trail: only this ride (last 30 min before the latest update, nothing before a stop).
-          for (const m of lines.slice(-60, -1)) {
-            try {
-              const p = await decrypt(key, m.message);
-              if (!p.on) trail.setLatLngs([]);
-              else if (p.t >= d.t - 30 * 60 * 1000) addTrail(p);
-            } catch (e) {}
-          }
-          onData(d, true);
-        } catch (e) {
-          if (auto) { store.del('mc_code_' + shareId); boxes.forEach(b => b.value = ''); }
-          $('err').textContent = t('wrong'); update(); return;
-        }
-      }
-    } catch (e) { /* network: still try streaming */ }
-    if ($('remember').checked) store.set('mc_code_' + shareId, code);
-    showMap();
+    pendingSave = $('remember').checked ? code : null;
+    node = null; lastMsg = null; verified = false;
+    autoCode = auto;
     stream(topic);
   }
 
+  // Firebase Realtime Database REST streaming (Server-Sent Events). No login: the rules allow reading one topic by name.
+  let node = null, lastMsg = null, pendingSave = null, autoCode = false;
+  function dbUrl(topic) {
+    const [host, q] = dbHost.split('?');
+    const local = /^(127\.0\.0\.1|localhost)/.test(host);
+    return (local ? 'http://' : 'https://') + host.replace(/\/$/, '') + '/live/' + topic + '.json' + (q ? '?' + q : '');
+  }
   function stream(topic) {
     if (es) es.close();
-    es = new EventSource(RELAY + topic + '/sse?since=' + Math.floor(Date.now() / 1000));
+    es = new EventSource(dbUrl(topic));
     es.onopen = () => { connected = true; render(); };
     es.onerror = () => { connected = false; render(); };
-    es.onmessage = async ev => {
+    const apply = (ev, merge) => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m.event !== 'message') return;
-      try { const d = await decrypt(key, m.message); verified = true; onData(d, false); }
-      catch (e) { if (!verified) { es.close(); backToGate(t('wrong')); } }
+      if (!m) return;
+      const path = m.path || '/';
+      if (path === '/') node = merge ? Object.assign(node || {}, m.data) : m.data;
+      else { node = node || {}; const k = path.slice(1); if (m.data === null) delete node[k]; else node[k] = m.data; }
+      handle();
     };
+    es.addEventListener('put', ev => apply(ev, false));
+    es.addEventListener('patch', ev => apply(ev, true));
+    es.addEventListener('cancel', () => { connected = false; render(); });
+  }
+  async function handle() {
+    if (!verified) { showMap(); if (pendingSave) store.set('mc_code_' + shareId, pendingSave); }
+    if (!node || !node.msg || node.msg === lastMsg) { if (!verified) render(); return; }
+    lastMsg = node.msg;
+    try {
+      const d = await decrypt(key, node.msg);
+      const first = !verified || !last; verified = true; onData(d, first);
+    } catch (e) {
+      if (!last) { es.close(); verified = false; backToGate(t('wrong')); }
+    }
   }
 
   function showMap() {
     if (!$('view').classList.contains('hidden')) return;
     $('gate').classList.add('hidden');
     $('view').classList.remove('hidden');
+    if (map) { map.invalidateSize(); render(); return; }
     map = L.map('map', { zoomControl: false, attributionControl: true }).setView([23.8103, 90.4125], 12);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
     trail = L.polyline([], { color: '#C2410C', weight: 4, opacity: .5 }).addTo(map);
@@ -301,7 +302,7 @@
   $('lockBtn').onclick = () => { if (es) es.close(); location.reload(store.del('mc_code_' + shareId)); };
   applyLang();
 
-  if (!shareId || shareId.length < 8) {
+  if (!shareId || shareId.length < 8 || !dbHost) {
     $('codeForm').classList.add('hidden'); $('err').textContent = ''; const el = document.querySelector('[data-t="enter"]'); el.dataset.t = 'noLink'; el.textContent = t('noLink');
   } else {
     const saved = store.get('mc_code_' + shareId);
