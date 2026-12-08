@@ -17,7 +17,9 @@
   .hidden { display: none !important; }
 
   /* Code screen */
-  #gate { min-height: 100%; background: var(--ink); color: #fff; display: flex; flex-direction: column; padding: 32px 24px calc(24px + env(safe-area-inset-bottom)); gap: 20px; max-width: 480px; margin: 0 auto; }
+  #gate { min-height: 100vh; min-height: 100dvh; width: 100%; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; padding: 72px 24px calc(32px + env(safe-area-inset-bottom)); position: relative; }
+  .gate-inner { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 20px; }
+  @media (min-width: 720px) { .gate-inner { background: var(--ink2); border-radius: 24px; padding: 40px; } .codebox input { max-width: 56px; height: 64px; } }
   .logo { width: 56px; height: 56px; border-radius: 18px; background: var(--accent); display: grid; place-items: center; }
   h1 { margin: 0; font-size: 28px; line-height: 1.15; }
   .sub { margin: 0; color: var(--light); font-size: 15px; line-height: 1.5; }
@@ -29,7 +31,7 @@
   .remember { display: flex; gap: 10px; align-items: center; color: var(--light); font-size: 14px; }
   .remember input { width: 20px; height: 20px; accent-color: var(--accent); }
   .err { color: #FCA5A5; font-size: 14px; min-height: 20px; margin: 0; }
-  .lang { align-self: flex-end; background: transparent; color: #fff; border: 1px solid #57534E; border-radius: 999px; padding: 8px 14px; font-size: 13px; }
+  .lang { position: absolute; top: calc(20px + env(safe-area-inset-top)); right: 20px; background: transparent; color: #fff; border: 1px solid #57534E; border-radius: 999px; padding: 8px 14px; font-size: 13px; }
 
   /* Map screen */
   #view { position: fixed; inset: 0; }
@@ -67,6 +69,7 @@
 
 <div id="gate">
   <button class="lang" id="langBtn" type="button">বাংলা</button>
+  <div class="gate-inner">
   <div class="logo" aria-hidden="true">
     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M15 6h2l3.5 11M5.5 17l4-7h5l4 7M9 6h3"/></svg>
   </div>
@@ -79,6 +82,7 @@
     <button class="primary" id="go" type="submit" style="width:100%;margin-top:16px" disabled data-t="view"></button>
   </form>
   <p class="note" style="color:#A8A29E" data-t="privacy"></p>
+  </div>
 </div>
 
 <div id="view" class="hidden">
