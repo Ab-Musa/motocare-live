@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1C1917">
+<title>MotoCare Live</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect width=%2224%22 height=%2224%22 rx=%226%22 fill=%22%23C2410C%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%225%22 fill=%22white%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root { --ink:#1C1917; --ink2:#292524; --muted:#57534E; --light:#D6D3D1; --line:#E7E5E4; --bg:#F5F5F4; --accent:#C2410C; --soft:#FFEDD5; --green:#15803D; --greensoft:#DCFCE7; --amber:#92400E; --ambersoft:#FEF3C7; --red:#B91C1C; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; color: var(--ink); background: var(--bg); }
+  button { font: inherit; cursor: pointer; }
+  .hidden { display: none !important; }
+
+  /* Code screen */
+  #gate { min-height: 100%; background: var(--ink); color: #fff; display: flex; flex-direction: column; padding: 32px 24px calc(24px + env(safe-area-inset-bottom)); gap: 20px; max-width: 480px; margin: 0 auto; }
+  .logo { width: 56px; height: 56px; border-radius: 18px; background: var(--accent); display: grid; place-items: center; }
+  h1 { margin: 0; font-size: 28px; line-height: 1.15; }
+  .sub { margin: 0; color: var(--light); font-size: 15px; line-height: 1.5; }
+  .codebox { display: flex; gap: 8px; justify-content: space-between; }
+  .codebox input { width: 100%; max-width: 52px; height: 60px; border-radius: 12px; border: 1px solid #57534E; background: var(--ink2); color: #fff; text-align: center; font-size: 26px; font-weight: 700; }
+  .codebox input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .primary { height: 52px; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 600; font-size: 16px; }
+  .primary:disabled { opacity: .5; }
+  .remember { display: flex; gap: 10px; align-items: center; color: var(--light); font-size: 14px; }
+  .remember input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .err { color: #FCA5A5; font-size: 14px; min-height: 20px; margin: 0; }
+  .lang { align-self: flex-end; background: transparent; color: #fff; border: 1px solid #57534E; border-radius: 999px; padding: 8px 14px; font-size: 13px; }
+
+  /* Map screen */
+  #view { position: fixed; inset: 0; }
+  #map { position: absolute; inset: 0; }
+  .panel { position: absolute; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; background: #fff; border-radius: 20px; padding: 16px; box-shadow: 0 6px 30px rgba(0,0,0,.18); z-index: 500; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .bike { font-weight: 700; font-size: 17px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+  .chip.live { color: var(--green); background: var(--greensoft); }
+  .chip.stale { color: var(--amber); background: var(--ambersoft); }
+  .chip.off { color: var(--muted); background: var(--bg); }
+  .chip.wait { color: var(--muted); background: var(--bg); }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stat { background: var(--bg); border-radius: 12px; padding: 10px; }
+  .stat small { display: block; color: var(--muted); font-size: 11px; }
+  .stat b { font-size: 16px; }
+  .actions { display: flex; gap: 8px; }
+  .actions a, .actions button { flex: 1; text-align: center; text-decoration: none; height: 44px; display: grid; place-items: center; border-radius: 12px; font-weight: 600; font-size: 14px; }
+  .btn-accent { background: var(--accent); color: #fff; border: 0; }
+  .btn-line { background: #fff; color: var(--ink); border: 1px solid var(--light); }
+  .note { font-size: 12px; color: var(--muted); margin: 0; }
+  .topbar { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 500; display: flex; gap: 8px; }
+  .topbar button { background: #fff; border: 0; border-radius: 999px; height: 40px; padding: 0 14px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  .marker { width: 40px; height: 40px; position: relative; }
+  .marker .dot { position: absolute; inset: 8px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  .marker .arrow { position: absolute; left: 50%; top: -2px; width: 0; height: 0; margin-left: -7px; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 12px solid var(--accent); transform-origin: 7px 22px; }
+  .marker.stopped .dot { background: #78716C; }
+  .marker.stopped .arrow { display: none; }
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <button class="lang" id="langBtn" type="button">বাংলা</button>
+  <div class="logo" aria-hidden="true">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M15 6h2l3.5 11M5.5 17l4-7h5l4 7M9 6h3"/></svg>
+  </div>
+  <h1 data-t="title"></h1>
+  <p class="sub" data-t="enter"></p>
+  <form id="codeForm" autocomplete="off">
+    <div class="codebox" id="codebox"></div>
+    <p class="err" id="err" role="alert"></p>
+    <label class="remember"><input type="checkbox" id="remember" checked> <span data-t="remember"></span></label>
+    <button class="primary" id="go" type="submit" style="width:100%;margin-top:16px" disabled data-t="view"></button>
+  </form>
+  <p class="note" style="color:#A8A29E" data-t="privacy"></p>
+</div>
+
+<div id="view" class="hidden">
+  <div id="map"></div>
+  <div class="topbar">
+    <button id="followBtn" type="button" data-t="follow"></button>
+    <button id="lockBtn" type="button" data-t="lock"></button>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <div class="bike" id="bike">MotoCare</div>
+      <span class="chip wait" id="status"></span>
+    </div>
+    <div class="stats">
+      <div class="stat"><small data-t="speed"></small><b id="speed">—</b></div>
+      <div class="stat"><small data-t="updated"></small><b id="ago">—</b></div>
+      <div class="stat"><small data-t="accuracy"></small><b id="acc">—</b></div>
+    </div>
+    <div class="actions">
+      <a id="gmaps" class="btn-accent" target="_blank" rel="noopener" data-t="directions"></a>
+      <button id="centerBtn" class="btn-line" type="button" data-t="center"></button>
+    </div>
+    <p class="note" id="note"></p>
+  </div>
+</div>
+
+<script>
+(() => {
+  const ITER = 150000, RELAY = 'https://ntfy.sh/';
+  const T = {
+    en: { title: 'See the bike live', enter: 'Type the 6-digit secret code you received with this link.', remember: 'Remember on this device', view: 'View location',
+          privacy: 'The location is encrypted. Only people with the code can see it.', follow: 'Follow', following: 'Following', lock: 'Change code',
+          speed: 'Speed', updated: 'Updated', accuracy: 'Accuracy', directions: 'Directions', center: 'Show bike',
+          live: 'Live', stale: 'Last seen', off: 'Sharing stopped', wait: 'Waiting…', kmh: 'km/h', m: 'm',
+          waitNote: 'Connected. Waiting for the rider to share their location.', wrong: 'Wrong code. Please check and try again.',
+          noLink: 'This link is incomplete. Ask the rider to send the link again.', offNote: 'The rider has stopped sharing. This is the last known location.',
+          staleNote: 'No update for a while. The phone may be offline or parked.', reconnect: 'Reconnecting…',
+          justNow: 'now', s: 's ago', min: 'min ago', h: 'h ago', lang: 'বাংলা' },
+    bn: { title: 'বাইক লাইভ দেখুন', enter: 'লিংকের সাথে পাওয়া ৬ সংখ্যার গোপন কোডটি লিখুন।', remember: 'এই ডিভাইসে মনে রাখুন', view: 'লোকেশন দেখুন',
+          privacy: 'লোকেশন এনক্রিপ্ট করা। কোড ছাড়া কেউ দেখতে পারবে না।', follow: 'অনুসরণ', following: 'অনুসরণ চলছে', lock: 'কোড বদলান',
+          speed: 'গতি', updated: 'আপডেট', accuracy: 'নির্ভুলতা', directions: 'দিকনির্দেশ', center: 'বাইক দেখান',
+          live: 'লাইভ', stale: 'শেষ দেখা', off: 'শেয়ার বন্ধ', wait: 'অপেক্ষা…', kmh: 'কিমি/ঘ', m: 'মি',
+          waitNote: 'সংযুক্ত। চালক লোকেশন শেয়ার শুরু করলে এখানে দেখাবে।', wrong: 'কোড ভুল। আবার দেখে লিখুন।',
+          noLink: 'লিংকটি অসম্পূর্ণ। চালকের কাছ থেকে আবার লিংক নিন।', offNote: 'চালক শেয়ার বন্ধ করেছেন। এটি শেষ জানা লোকেশন।',
+          staleNote: 'অনেকক্ষণ আপডেট নেই। ফোন অফলাইনে বা বাইক পার্ক করা থাকতে পারে।', reconnect: 'আবার সংযোগ হচ্ছে…',
+          justNow: 'এইমাত্র', s: 'সে. আগে', min: 'মি. আগে', h: 'ঘ. আগে', lang: 'English' },
+  };
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  };
+  let lang = store.get('mc_lang') || ((navigator.language || '').startsWith('bn') ? 'bn' : 'en');
+  const t = k => T[lang][k];
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+    document.getElementById('langBtn').textContent = t('lang');
+    if (follow !== undefined) document.getElementById('followBtn').textContent = follow ? t('following') : t('follow');
+    render();
+  }
+
+  const shareId = decodeURIComponent(location.hash.replace(/^#/, '')).trim();
+  const $ = id => document.getElementById(id);
+  const enc = new TextEncoder();
+
+  // ---- code inputs ----
+  const boxes = [];
+  for (let i = 0; i < 6; i++) {
+    const inp = document.createElement('input');
+    inp.inputMode = 'numeric'; inp.maxLength = 1; inp.setAttribute('aria-label', 'Digit ' + (i + 1));
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.replace(/\D/g, '').slice(-1);
+      if (inp.value && i < 5) boxes[i + 1].focus();
+      update();
+    });
+    inp.addEventListener('keydown', e => { if (e.key === 'Backspace' && !inp.value && i > 0) boxes[i - 1].focus(); });
+    inp.addEventListener('paste', e => {
+      const d = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+      if (d.length) { e.preventDefault(); d.split('').forEach((c, j) => boxes[j].value = c); boxes[Math.min(d.length, 5)].focus(); update(); }
+    });
+    boxes.push(inp); $('codebox').appendChild(inp);
+  }
+  const codeVal = () => boxes.map(b => b.value).join('');
+  function update() { $('go').disabled = codeVal().length !== 6; }
+
+  // ---- crypto (matches the Android app) ----
+  async function topicFor(id) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(id)));
+    return 'mc_' + Array.from(h, b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+  }
+  async function keyFor(id, code) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(id), iterations: ITER },
+      base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  }
+  async function decrypt(key, b64) {
+    const all = Uint8Array.from(atob(b64.trim()), c => c.charCodeAt(0));
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12));
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+
+  // ---- state ----
+  let key = null, es = null, last = null, verified = false, follow = true, map, marker, circle, trail, connected = false;
+
+  async function start(code, auto) {
+    $('err').textContent = '';
+    $('go').disabled = true;
+    try {
+      key = await keyFor(shareId, code);
+    } catch (e) { $('err').textContent = 'This browser is not supported.'; return; }
+    const topic = await topicFor(shareId);
+    // Check the code against the latest cached message, if there is one.
+    let latest = null;
+    try {
+      const r = await fetch(RELAY + topic + '/json?poll=1&since=12h');
+      const lines = (await r.text()).trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(m => m.event === 'message');
+      latest = lines.length ? lines[lines.length - 1] : null;
+      if (latest) {
+        try {
+          const d = await decrypt(key, latest.message); verified = true; showMap();
+          // Trail: only this ride (last 30 min before the latest update, nothing before a stop).
+          for (const m of lines.slice(-60, -1)) {
+            try {
+              const p = await decrypt(key, m.message);
+              if (!p.on) trail.setLatLngs([]);
+              else if (p.t >= d.t - 30 * 60 * 1000) addTrail(p);
+            } catch (e) {}
+          }
+          onData(d, true);
+        } catch (e) {
+          if (auto) { store.del('mc_code_' + shareId); boxes.forEach(b => b.value = ''); }
+          $('err').textContent = t('wrong'); update(); return;
+        }
+      }
+    } catch (e) { /* network: still try streaming */ }
+    if ($('remember').checked) store.set('mc_code_' + shareId, code);
+    showMap();
+    stream(topic);
+  }
+
+  function stream(topic) {
+    if (es) es.close();
+    es = new EventSource(RELAY + topic + '/sse?since=' + Math.floor(Date.now() / 1000));
+    es.onopen = () => { connected = true; render(); };
+    es.onerror = () => { connected = false; render(); };
+    es.onmessage = async ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.event !== 'message') return;
+      try { const d = await decrypt(key, m.message); verified = true; onData(d, false); }
+      catch (e) { if (!verified) { es.close(); backToGate(t('wrong')); } }
+    };
+  }
+
+  function showMap() {
+    if (!$('view').classList.contains('hidden')) return;
+    $('gate').classList.add('hidden');
+    $('view').classList.remove('hidden');
+    map = L.map('map', { zoomControl: false, attributionControl: true }).setView([23.8103, 90.4125], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    trail = L.polyline([], { color: '#C2410C', weight: 4, opacity: .5 }).addTo(map);
+    map.on('dragstart', () => { follow = false; $('followBtn').textContent = t('follow'); });
+    render();
+  }
+
+  function backToGate(msg) {
+    $('view').classList.add('hidden'); $('gate').classList.remove('hidden');
+    store.del('mc_code_' + shareId); boxes.forEach(b => b.value = ''); boxes[0].focus();
+    $('err').textContent = msg || ''; update();
+  }
+
+  function addTrail(d) { if (d && d.on && d.lat) trail.addLatLng([d.lat, d.lng]); }
+
+  function onData(d, first) {
+    last = d;
+    if (!d.on) { trail.setLatLngs([]); }
+    if (d.lat || d.lng) {
+      const ll = [d.lat, d.lng];
+      const stopped = !d.on;
+      const html = '<div class="marker' + (stopped ? ' stopped' : '') + '"><div class="arrow" style="transform: rotate(' + (d.brg >= 0 ? d.brg : 0) + 'deg);' + (d.brg >= 0 && d.spd > 1 ? '' : 'display:none') + '"></div><div class="dot"></div></div>';
+      const icon = L.divIcon({ className: '', html, iconSize: [40, 40], iconAnchor: [20, 20] });
+      if (!marker) { marker = L.marker(ll, { icon }).addTo(map); circle = L.circle(ll, { radius: d.acc || 0, color: '#C2410C', weight: 1, fillOpacity: .08 }).addTo(map); }
+      else { marker.setLatLng(ll).setIcon(icon); circle.setLatLng(ll).setRadius(d.acc || 0); }
+      if (d.on) addTrail(d);
+      if (first) map.setView(ll, 16); else if (follow) map.panTo(ll);
+      $('gmaps').href = 'https://www.google.com/maps/dir/?api=1&destination=' + d.lat + ',' + d.lng;
+    }
+    render();
+  }
+
+  function ago(ms) {
+    const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (s < 10) return t('justNow');
+    if (s < 60) return s + ' ' + t('s');
+    if (s < 3600) return Math.floor(s / 60) + ' ' + t('min');
+    return Math.floor(s / 3600) + ' ' + t('h');
+  }
+
+  function render() {
+    if (!$('status')) return;
+    const st = $('status');
+    if (!last) {
+      st.className = 'chip wait'; st.textContent = t('wait');
+      $('note').textContent = connected ? t('waitNote') : t('reconnect');
+      return;
+    }
+    $('bike').textContent = last.bike || 'MotoCare';
+    const age = Date.now() - last.t;
+    if (!last.on) { st.className = 'chip off'; st.textContent = t('off'); $('note').textContent = t('offNote'); }
+    else if (age > 10 * 60 * 1000) { st.className = 'chip stale'; st.textContent = t('stale') + ' ' + ago(last.t); $('note').textContent = t('staleNote'); }
+    else { st.className = 'chip live'; st.textContent = t('live'); $('note').textContent = connected ? '' : t('reconnect'); }
+    $('speed').textContent = last.on ? Math.round((last.spd || 0) * 3.6) + ' ' + t('kmh') : '—';
+    $('ago').textContent = ago(last.t);
+    $('acc').textContent = last.acc ? '±' + Math.round(last.acc) + ' ' + t('m') : '—';
+  }
+  setInterval(render, 1000);
+
+  // ---- wire up ----
+  $('langBtn').onclick = () => { lang = lang === 'en' ? 'bn' : 'en'; store.set('mc_lang', lang); applyLang(); };
+  $('codeForm').onsubmit = e => { e.preventDefault(); if (codeVal().length === 6) start(codeVal(), false); };
+  $('followBtn').onclick = () => { follow = !follow; $('followBtn').textContent = follow ? t('following') : t('follow'); if (follow && last) map.panTo([last.lat, last.lng]); };
+  $('centerBtn').onclick = () => { if (last) map.setView([last.lat, last.lng], 16); };
+  $('lockBtn').onclick = () => { if (es) es.close(); location.reload(store.del('mc_code_' + shareId)); };
+  applyLang();
+
+  if (!shareId || shareId.length < 8) {
+    $('codeForm').classList.add('hidden'); $('err').textContent = ''; const el = document.querySelector('[data-t="enter"]'); el.dataset.t = 'noLink'; el.textContent = t('noLink');
+  } else {
+    const saved = store.get('mc_code_' + shareId);
+    if (saved && /^\d{6}$/.test(saved)) { saved.split('').forEach((c, i) => boxes[i].value = c); update(); start(saved, true); }
+    else boxes[0].focus();
+  }
+})();
+</script>
+</body>
+</html>
